@@ -1,0 +1,47 @@
+# Decisions
+
+- USDA data comes from the official JSON zips: the 2026-10-29 Foundation CSV zip has no food, nutrient value or portion files.
+- Foods without energy, protein, fat or carbs are skipped, never filled with a guess.
+- Energy order is 1008, then 2048 (specific factors), then 2047 (general factors).
+- Portion weights are stored for one unit (gram weight divided by amount).
+- A slightly negative "carbohydrate, by difference" is stored as 0.
+- All foods are matched to USDA before any grams question (step 6 inside step 5), in one text call for all unsure foods. Groq free allows 100 requests per day.
+- A countable item keeps the AI grams when USDA has no piece weight or one that is off by more than 2x. A thin 5 g slice once turned 100 g of plantain into 16 g.
+- Vision call 1 first writes a short area by area scan, then the items. On two crowded plates this found every food, while the plain prompt missed cabbage and peppers.
+- Only the user's own confirmed meals are used as references.
+- The cooking method is added to the food name for the USDA search, so fried and boiled eggs match differently.
+- MATCH_THRESHOLD is 0.88: in a check of 26 food names on the full USDA table, matches above it were right and wrong ones such as "bacon, meatless" for bacon were below it.
+- Vision calls use JSON object mode (documented for images); the food pick uses strict JSON schema with an enum of each food's 5 ids.
+- LLM output models reject unknown keys, so a nutrient value from the LLM fails validation.
+- When every provider is limited, the call waits for retry-after up to LLM_MAX_WAIT_SECONDS, then fails with a message. Groq free allows 8K tokens per minute and one image costs 2048.
+- A meal is saved before the grams question, so the answer works after the server slept. Unfinished meals do not count in totals.
+- Editing a confirmed meal removes the confirmed flag until Confirm is pressed again.
+- The Telegram secret token is the SHA-256 of WEBHOOK_SECRET, because Render can generate characters that Telegram rejects.
+- Update ids are stored for 7 days for dedupe.
+- /health does not touch the database, so health checks do not keep Neon awake.
+- Without TELEGRAM_BOT_TOKEN the app still boots with the bot off, which /health shows.
+- There is no default calorie target: remaining is shown after /target is set.
+- The two eval photos are drawn images: they check that the eval runs, not how good the model is.
+- The food search is hybrid: closest vectors plus entries containing every word of the name, then a rerank by cooked or raw state, missing words, brands and processed forms. Embeddings alone ranked "chicken breast, roll" above plain cooked chicken breast.
+- A direct match also needs every word of the name, the same cooked or raw state and a plain entry. High similarity alone matched "mixed salad greens" to mustard greens.
+- A short alias list maps everyday names to USDA wording, for example yellow rice to white rice and green salad to green leaf lettuce.
+- Groq counts 2048 tokens per image for the rate limit, whatever its size, so two past photos are stitched into one image.
+- Past meals are references only above REFERENCE_THRESHOLD (0.88). An unrelated chicken salad had lowered the confidence of every food on a rice plate.
+- The second look for missed foods runs when a similar past meal exists or when the tokens left this minute allow it.
+- Photos are handled one at a time, because they share the token limit. Others wait in the photo_jobs table, also across a restart.
+- The photo time limit uses wall clock time: the normal timer stops while a Mac sleeps.
+- A photo that fails or is interrupted by a restart keeps its photo_jobs row: after a restart it goes on by itself, after an error the "Try again" button uses it.
+- Uncertain foods under MIN_QUESTION_KCAL (40) are not asked about.
+- LOG_CONTENT logs raw LLM answers and bot messages. It is off by default and on in scripts/run.sh.
+- When Telegram does not confirm a message, it may still have arrived. The bot does not send it again but offers a "Show it" button. A Mac that fell asleep during the send caused this.
+- A question without an answer for QUESTION_TIMEOUT_MINUTES (30) is closed with the best guesses, so it never blocks the queue.
+- Vague names (sauce, dressing, chutney, curry) always get a question with 3 USDA foods. Other foods get it only when the plain top matches differ by more than 1.5x and by MIN_QUESTION_KCAL.
+- USDA has no curry or sabzi, so those offer common main ingredients. Raw or dry entries and spice powders are never offered for them.
+- The second look can replace a wrong name. It once added plantain next to the same plantain listed as tofu, which counted the food twice.
+- A photo that looks like a meal of the last 30 minutes is saved with a note about /undo, not dropped: it could be a second helping.
+- Cooking fat can not be seen in a photo, so it is asked and never guessed. Without an answer the result says that it is not counted.
+- Oil is USDA 171413 (olive: 884 kcal like all plant oils, tsp 4.5 g, tbsp 13.5 g), butter is 173410 (tbsp 14.2 g), ghee is 171314. The ghee entry has no portions, so it uses the 12.8 g tbsp of butter oil (173412). A tsp without a weight is a third of a tbsp.
+- The fat counts as included when the USDA entry is named fried, sauteed or similar and has at least 2 g of fat. Stir-fried sprouts have 0.2 g, so there it was not counted.
+- The oil question appears when at least one food was cooked in fat. It then covers all cooked foods without included fat.
+- A typed food is matched as cooked when people eat it cooked: "1 cup dal" had matched raw lentils with 3 times the kcal.
+- A spoon or cup without a USDA weight is refused with a request for grams.
