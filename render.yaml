@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: snapcal
+    runtime: python
+    plan: free
+    buildCommand: pip install . && python -m app.rag
+    startCommand: python -m scripts.migrate && uvicorn app.main:create_app --factory --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.11
+      - key: FASTEMBED_CACHE_PATH
+        value: .fastembed_cache
+      - key: POLLING
+        value: "false"
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: ALLOWED_TELEGRAM_USER_IDS
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
