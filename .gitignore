@@ -47,3 +47,6 @@ htmlcov/
 
 # Helper script
 backfill_commits.py
+
+# Local debug reports
+debug/
