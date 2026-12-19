@@ -85,7 +85,7 @@ limited by a strict JSON schema.
 | Chat interface | python-telegram-bot |
 | Testing | pytest, Ruff |
 | CI/CD | GitHub Actions |
-| Hosting | Oracle Cloud Always Free, systemd service in polling mode |
+| Hosting | Oracle Cloud Infrastructure (OCI) |
 
 ## Deployment
 
