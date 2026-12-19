@@ -64,6 +64,13 @@ search in Postgres with pgvector.
 
 The free Render service sleeps after 15 idle minutes, so the first message after a break is slower.
 
+## Auto deploy to a server
+
+The bot can also run on any small Linux server in polling mode, as a systemd service named `snapcal`.
+Every push to `main` runs `.github/workflows/deploy.yml`: ruff and the tests first, then
+`scripts/deploy.sh` on the server. Do not run `scripts/run.sh` with the same bot token at the same
+time: Telegram allows one poller.
+
 ## Run locally
 
 Needs Python 3.12 and Docker.

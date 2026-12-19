@@ -50,3 +50,6 @@ backfill_commits.py
 
 # Local debug reports
 debug/
+
+# Embedding model cache
+.fastembed_cache/

@@ -1,0 +1,68 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time. A running deploy is never cancelled halfway.
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: snapcal
+          POSTGRES_PASSWORD: snapcal
+          POSTGRES_DB: snapcal
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U snapcal"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: ruff check . && ruff format --check .
+      # Groq, Telegram and the embedding model are fakes in the tests.
+      - run: pytest -ra
+        env:
+          TEST_DATABASE_URL: postgresql://snapcal:snapcal@localhost:5432/snapcal
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Deploy over ssh
+        env:
+          HOST: ${{ secrets.SNAPCAL_HOST }}
+          USER_NAME: ${{ secrets.SNAPCAL_USER }}
+          SSH_KEY: ${{ secrets.SNAPCAL_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SNAPCAL_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/snapcal
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The server allows this key to run only this command.
+          ssh -i ~/.ssh/snapcal -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "$USER_NAME@$HOST" \
+            "cd /home/ubuntu/SnapCal && git pull -q --ff-only && scripts/deploy.sh"
